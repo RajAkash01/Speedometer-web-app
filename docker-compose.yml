@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: speedometer-db
+    environment:
+      POSTGRES_USER: speedometer
+      POSTGRES_PASSWORD: speedometer123
+      POSTGRES_DB: speedometer_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./backend/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U speedometer -d speedometer_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: speedometer-backend
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: speedometer
+      PGPASSWORD: speedometer123
+      PGDATABASE: speedometer_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "node src/index.js & node src/simulator/sensorSimulator.js & wait"
+
+  frontend:
+    build: ./frontend
+    container_name: speedometer-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_BACKEND_URL: http://localhost:3001
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

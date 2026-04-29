@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(docker --version)",
+      "Bash(docker-compose --version)",
+      "WebFetch(domain:www.npmjs.com)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:socket.io)",
+      "WebFetch(domain:node-postgres.com)",
+      "WebFetch(domain:recharts.org)"
+    ]
+  }
+}
