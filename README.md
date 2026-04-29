@@ -7,34 +7,24 @@ The frontend shows an animated speedometer gauge and a rolling time-series chart
 ## Architecture
 
 ```
-+------------------------------------------------------------------+
-|                        Docker Compose                            |
-|                                                                  |
-|  +------------------+    +-----------------+   +---------------+ |
-|  |   PostgreSQL     |    |   Backend       |   |   Frontend    | |
-|  |   (Container)    |    |   (Container)   |   |   (Container) | |
-|  |                  |    |                 |   |               | |
-|  | speed_data table |    | Express REST API|   | React + Vite  | |
-|  |                  |    |                 |   |               | |
-|  | TRIGGER on INSERT|--->| pg LISTEN       |   | Socket.IO     | |
-|  |   NOTIFY         |~~~>| event handler   |   | Client        | |
-|  |                  |    |   |             |   |     |         | |
-|  |                  |    | Socket.IO       |========>|         | |
-|  |                  |    | io.emit()       |   | Speedometer   | |
-|  |                  |    |                 |   | Gauge + Chart | |
-|  |                  |    | Sensor Simulator|   |               | |
-|  |                  |<---| (INSERT/1s)     |   |               | |
-|  +------------------+    +-----------------+   +---------------+ |
-|     Port: 5432            Port: 3001            Port: 5173      |
-+------------------------------------------------------------------+
+Sensor Simulator (Node.js)
+    |
+    | INSERT every 1s
+    v
+PostgreSQL (speed_data table)
+    |
+    | TRIGGER → NOTIFY
+    v
+Backend (Express + Socket.IO)
+    |
+    | WebSocket push
+    v
+Frontend (React + Vite)
+    → Speedometer Gauge
+    → Speed History Chart
 ```
 
-**Data Flow:**
-1. Sensor simulator INSERTs a speed reading into PostgreSQL every 1 second
-2. PostgreSQL TRIGGER fires `pg_notify('speed_update', json_payload)` on each INSERT
-3. Backend receives the notification via `LISTEN` on a dedicated connection
-4. Socket.IO broadcasts the data to all connected browser clients
-5. React updates the speedometer gauge and history chart in real-time
+The simulator writes speed data to PostgreSQL every second. A DB trigger fires NOTIFY, the backend picks it up via LISTEN, and pushes it to the browser over Socket.IO. No polling anywhere.
 
 ## Tech Stack
 
@@ -110,36 +100,20 @@ docker-compose down -v
 
 ## Project Structure
 
-```
-UnboxAssingment/
-├── docker-compose.yml
-├── README.md
-├── backend/
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── init.sql
-│   └── src/
-│       ├── index.js
-│       ├── db.js
-│       ├── routes/speed.js
-│       ├── services/notificationService.js
-│       └── simulator/sensorSimulator.js
-└── frontend/
-    ├── Dockerfile
-    ├── package.json
-    ├── vite.config.js
-    ├── index.html
-    └── src/
-        ├── main.jsx
-        ├── App.jsx
-        ├── App.css
-        ├── socket.js
-        ├── hooks/useSpeedData.js
-        └── components/
-            ├── SpeedometerGauge.jsx
-            ├── SpeedHistory.jsx
-            └── ConnectionStatus.jsx
-```
+- `docker-compose.yml` — runs all 3 services
+- **backend/** — Node.js API + WebSocket server
+  - `init.sql` — DB schema and trigger
+  - `src/index.js` — Express + Socket.IO entry point
+  - `src/db.js` — PostgreSQL connection
+  - `src/routes/speed.js` — REST endpoints
+  - `src/services/notificationService.js` — LISTEN/NOTIFY bridge
+  - `src/simulator/sensorSimulator.js` — speed data generator
+- **frontend/** — React UI
+  - `src/App.jsx` — main app component
+  - `src/hooks/useSpeedData.js` — real-time data hook
+  - `src/components/SpeedometerGauge.jsx` — gauge dial
+  - `src/components/SpeedHistory.jsx` — line chart
+  - `src/components/ConnectionStatus.jsx` — connection indicator
 
 ## API Reference
 
